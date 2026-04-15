@@ -1,0 +1,163 @@
+import logging
+import socket
+import ssl
+import threading
+
+log = logging.getLogger("quizbot.irc")
+
+
+class IRCClient:
+    def __init__(self, server, port, nick, realname="bot", username=None,
+                 use_ssl=True, server_password="", nickserv_password=""):
+        self.server = server
+        self.port = port
+        self.nick = nick
+        self.realname = realname
+        self.username = username or nick
+        self.use_ssl = use_ssl
+        self.server_password = server_password
+        self.nickserv_password = nickserv_password
+
+        self.sock = None
+        self.send_lock = threading.Lock()
+        self.channels = set()
+        self.on_message = None
+        self.on_ready = None
+        self.on_join = None  # (nick, chan)
+        self.on_disconnect = None
+        self.running = False
+
+    def connect(self):
+        raw = socket.create_connection((self.server, self.port), timeout=30)
+        if self.use_ssl:
+            ctx = ssl.create_default_context()
+            self.sock = ctx.wrap_socket(raw, server_hostname=self.server)
+        else:
+            self.sock = raw
+        self.sock.settimeout(None)
+
+        if self.server_password:
+            self._raw(f"PASS {self.server_password}")
+        self._raw(f"NICK {self.nick}")
+        self._raw(f"USER {self.username} 0 * :{self.realname}")
+        log.info("Connected to %s:%s as %s", self.server, self.port, self.nick)
+
+    def _raw(self, line):
+        with self.send_lock:
+            data = (line + "\r\n").encode("utf-8", errors="replace")
+            try:
+                self.sock.sendall(data)
+            except OSError as e:
+                log.error("send failed: %s", e)
+
+    def send_raw(self, line):
+        self._raw(line)
+
+    def privmsg(self, target, text):
+        for chunk in _chunk(text, 400):
+            self._raw(f"PRIVMSG {target} :{chunk}")
+
+    def join(self, channel):
+        self._raw(f"JOIN {channel}")
+        self.channels.add(channel)
+
+    def run_forever(self):
+        self.running = True
+        buf = b""
+        while self.running:
+            try:
+                data = self.sock.recv(4096)
+            except OSError as e:
+                log.error("recv failed: %s", e)
+                break
+            if not data:
+                log.warning("server closed connection")
+                break
+            buf += data
+            while b"\r\n" in buf:
+                line, buf = buf.split(b"\r\n", 1)
+                try:
+                    text = line.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = line.decode("latin-1", errors="replace")
+                self._handle_line(text)
+        if self.on_disconnect:
+            try:
+                self.on_disconnect()
+            except Exception:
+                log.exception("on_disconnect handler failed")
+
+    def _handle_line(self, line):
+        if not line:
+            return
+        if line.startswith("PING "):
+            self._raw("PONG " + line[5:])
+            return
+
+        prefix = ""
+        if line.startswith(":"):
+            prefix, _, line = line[1:].partition(" ")
+        parts = line.split(" ", 2)
+        if not parts:
+            return
+        cmd = parts[0]
+
+        if cmd == "001":
+            if self.nickserv_password:
+                self.privmsg("NickServ", f"IDENTIFY {self.nickserv_password}")
+            if self.on_ready:
+                try:
+                    self.on_ready()
+                except Exception:
+                    log.exception("on_ready handler failed")
+        elif cmd == "PRIVMSG":
+            if len(parts) < 3:
+                return
+            target = parts[1]
+            msg = parts[2]
+            if msg.startswith(":"):
+                msg = msg[1:]
+            nick = prefix.split("!", 1)[0]
+            if self.on_message:
+                try:
+                    self.on_message(nick, target, msg)
+                except Exception:
+                    log.exception("on_message handler failed")
+        elif cmd == "JOIN":
+            if len(parts) < 2:
+                return
+            chan = parts[1].lstrip(":")
+            nick = prefix.split("!", 1)[0]
+            if self.on_join:
+                try:
+                    self.on_join(nick, chan)
+                except Exception:
+                    log.exception("on_join handler failed")
+        elif cmd == "433":
+            self.nick = self.nick + "_"
+            self._raw(f"NICK {self.nick}")
+
+    def close(self):
+        self.running = False
+        try:
+            self._raw("QUIT :bye")
+        except Exception:
+            pass
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+def _chunk(text, maxlen):
+    out = []
+    text = text.replace("\r", "").replace("\n", " ")
+    while len(text) > maxlen:
+        pos = text.rfind(" ", 0, maxlen)
+        if pos < maxlen // 2:
+            pos = maxlen
+        out.append(text[:pos].strip())
+        text = text[pos:].strip()
+    if text:
+        out.append(text)
+    return out

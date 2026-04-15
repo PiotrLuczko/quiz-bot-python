@@ -1,0 +1,70 @@
+import os
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from quizbot import db
+
+
+class DBTest(unittest.TestCase):
+    def setUp(self):
+        fd, self.q_path = tempfile.mkstemp(suffix=".sqlite")
+        os.close(fd)
+        fd, self.r_path = tempfile.mkstemp(suffix=".sqlite")
+        os.close(fd)
+
+        c = sqlite3.connect(self.q_path)
+        c.execute("""CREATE TABLE quiz_questions (
+            id INTEGER, author TEXT, question TEXT, answer TEXT,
+            active INT, used INT, created_at TEXT, updated_at TEXT, deleted_at TEXT)""")
+        c.executemany(
+            "INSERT INTO quiz_questions (id, question, answer, active, used) VALUES (?, ?, ?, ?, ?)",
+            [(1, "Q1?", "a1", 1, 0), (2, "Q2?", "a2", 1, 0), (3, "Used?", "a3", 1, 1)],
+        )
+        c.commit()
+        c.close()
+
+        c = sqlite3.connect(self.r_path)
+        c.execute("""CREATE TABLE quiz_ranking (
+            name varchar(191) NOT NULL, score int NOT NULL DEFAULT 1,
+            created_at timestamp, updated_at timestamp, deleted_at timestamp)""")
+        c.commit()
+        c.close()
+
+    def tearDown(self):
+        os.unlink(self.q_path)
+        os.unlink(self.r_path)
+
+    def test_get_questions_filters_used(self):
+        qs = db.get_questions(self.q_path)
+        self.assertEqual(len(qs), 2)
+        ids = {q["id"] for q in qs}
+        self.assertEqual(ids, {1, 2})
+
+    def test_get_questions_raises_when_empty(self):
+        c = sqlite3.connect(self.q_path)
+        c.execute("UPDATE quiz_questions SET used = 1")
+        c.commit()
+        c.close()
+        with self.assertRaises(RuntimeError):
+            db.get_questions(self.q_path)
+
+    def test_save_user_score_insert(self):
+        resp = db.save_user_score("alice", 5, self.r_path)
+        self.assertEqual(resp, {"user": "alice", "score": 5})
+        c = sqlite3.connect(self.r_path)
+        row = c.execute("SELECT score FROM quiz_ranking WHERE name = ?", ("alice",)).fetchone()
+        c.close()
+        self.assertEqual(row[0], 5)
+
+    def test_save_user_score_update(self):
+        db.save_user_score("bob", 3, self.r_path)
+        resp = db.save_user_score("bob", 7, self.r_path)
+        self.assertEqual(resp["score"], 10)
+
+
+if __name__ == "__main__":
+    unittest.main()
