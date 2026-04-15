@@ -1,6 +1,6 @@
-# qui-bot-python
+# quiz-bot-python
 
-Python port of the `quiz-bot-eggdrop` Tcl bot. An IRC trivia bot in Polish: it picks questions from a SQLite DB, posts hints with progressively-revealed letters, and tracks scores.
+An IRC trivia bot in Polish: it picks questions from a SQLite DB, posts hints with progressively-revealed letters, and tracks scores.
 
 ## Requirements
 
@@ -64,32 +64,6 @@ python3 -m unittest discover -s tests -v
 ```
 
 Includes unit tests for helpers, colors, config, db, the quiz state machine (`test_bot.py`), and end-to-end tests (`test_e2e.py`) that boot a real `Bot` against an in-process IRC server (`fake_irc_server.py`).
-
-## Project structure
-
-```
-quizbot/
-  __main__.py        # entry point
-  bot.py             # quiz state machine, timers, IRC event handlers
-  irc_client.py      # minimal IRC client (stdlib socket + ssl)
-  config.py          # bot.conf / channels.conf parsers
-  helpers.py         # word/letter utilities (dotted hints, Polish casting)
-  colors.py          # IRC color/format codes
-  db.py              # sqlite question lookup + ranking save
-tests/
-  fake_irc_server.py
-  test_bot.py
-  test_colors.py
-  test_config.py
-  test_db.py
-  test_e2e.py
-  test_helpers.py
-bot.conf
-channels.conf
-quiz_questions.sqlite
-quiz_ranking.sqlite
-run.sh
-```
 
 ## Behavior tuning
 
