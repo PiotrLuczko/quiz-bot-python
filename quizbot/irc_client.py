@@ -2,8 +2,13 @@ import logging
 import socket
 import ssl
 import threading
+import time
 
 log = logging.getLogger("quizbot.irc")
+
+RECV_TIMEOUT = 60        # seconds; recv wakes up this often to check liveness
+IDLE_PING_AFTER = 120    # no traffic for this long -> send keepalive PING
+DEAD_AFTER = 240         # no traffic for this long -> declare connection dead
 
 
 class IRCClient:
@@ -29,12 +34,19 @@ class IRCClient:
 
     def connect(self):
         raw = socket.create_connection((self.server, self.port), timeout=30)
+        raw.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
+        if hasattr(socket, "TCP_KEEPINTVL"):
+            raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 20)
+        if hasattr(socket, "TCP_KEEPCNT"):
+            raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
         if self.use_ssl:
             ctx = ssl.create_default_context()
             self.sock = ctx.wrap_socket(raw, server_hostname=self.server)
         else:
             self.sock = raw
-        self.sock.settimeout(None)
+        self.sock.settimeout(RECV_TIMEOUT)
 
         if self.server_password:
             self._raw(f"PASS {self.server_password}")
@@ -64,15 +76,29 @@ class IRCClient:
     def run_forever(self):
         self.running = True
         buf = b""
+        last_recv = time.time()
+        ping_sent = False
         while self.running:
             try:
                 data = self.sock.recv(4096)
+            except socket.timeout:
+                idle = time.time() - last_recv
+                if idle >= DEAD_AFTER:
+                    log.warning("no data for %ds, assuming dead connection", int(idle))
+                    break
+                if idle >= IDLE_PING_AFTER and not ping_sent:
+                    log.info("idle %ds, sending keepalive PING", int(idle))
+                    self._raw(f"PING :{self.server}")
+                    ping_sent = True
+                continue
             except OSError as e:
                 log.error("recv failed: %s", e)
                 break
             if not data:
                 log.warning("server closed connection")
                 break
+            last_recv = time.time()
+            ping_sent = False
             buf += data
             while b"\r\n" in buf:
                 line, buf = buf.split(b"\r\n", 1)
