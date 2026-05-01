@@ -159,6 +159,7 @@ class Bot:
 
             if self.last_person == "":
                 self.last_person = nick
+                log.info("New player: %s", nick)
             if self.last_person != nick:
                 if self.last_person_count > 1:
                     save_prev = True
@@ -166,6 +167,7 @@ class Bot:
                     prev_new_score = (self.last_person_count - 1) % MAX_CORRECT_PER_SAVE
                 self.last_person = nick
                 self.last_person_count = 0
+                log.info("Player changed to: %s", nick)
             self.last_person_count += 1
             self.last_score += 1
 
