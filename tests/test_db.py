@@ -19,7 +19,7 @@ class DBTest(unittest.TestCase):
         c = sqlite3.connect(self.q_path)
         c.execute("""CREATE TABLE quiz_questions (
             id INTEGER, author TEXT, question TEXT, answer TEXT,
-            active INT, used INT, created_at TEXT, updated_at TEXT, deleted_at TEXT)""")
+            active INTEGER, used INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT) STRICT""")
         c.executemany(
             "INSERT INTO quiz_questions (id, question, answer, active, used) VALUES (?, ?, ?, ?, ?)",
             [(1, "Q1?", "a1", 1, 0), (2, "Q2?", "a2", 1, 0), (3, "Used?", "a3", 1, 1)],
@@ -29,8 +29,8 @@ class DBTest(unittest.TestCase):
 
         c = sqlite3.connect(self.r_path)
         c.execute("""CREATE TABLE quiz_ranking (
-            name varchar(191) NOT NULL, score int NOT NULL DEFAULT 1,
-            created_at timestamp, updated_at timestamp, deleted_at timestamp)""")
+            name TEXT NOT NULL, score INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT, updated_at TEXT, deleted_at TEXT) STRICT""")
         c.commit()
         c.close()
 
