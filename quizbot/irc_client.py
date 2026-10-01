@@ -31,8 +31,10 @@ class IRCClient:
         self.on_join = None  # (nick, chan)
         self.on_disconnect = None
         self.running = False
+        self.reconnect_requested = False
 
     def connect(self):
+        self.reconnect_requested = False
         raw = socket.create_connection((self.server, self.port), timeout=30)
         raw.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         if hasattr(socket, "TCP_KEEPIDLE"):
@@ -107,6 +109,15 @@ class IRCClient:
                 except UnicodeDecodeError:
                     text = line.decode("latin-1", errors="replace")
                 self._handle_line(text)
+                if self.reconnect_requested:
+                    break
+            if self.reconnect_requested:
+                break
+        if self.reconnect_requested:
+            try:
+                self.sock.close()
+            except Exception:
+                pass
         if self.on_disconnect:
             try:
                 self.on_disconnect()
@@ -114,6 +125,10 @@ class IRCClient:
                 log.exception("on_disconnect handler failed")
 
     def _handle_line(self, line):
+        if not line:
+            return
+        # IRCv3 message tags: "@key=value;key2=value2 ..."
+        line = _strip_tags(line)
         if not line:
             return
         if line.startswith("PING "):
@@ -159,6 +174,17 @@ class IRCClient:
                     self.on_join(nick, chan)
                 except Exception:
                     log.exception("on_join handler failed")
+        elif cmd == "NICK":
+            if len(parts) < 2:
+                return
+            new_nick = parts[1].lstrip(":")
+            old_nick = prefix.split("!", 1)[0]
+            if old_nick.lower() == self.nick.lower():
+                log.warning("own nick changed: %s -> %s", self.nick, new_nick)
+                self.nick = new_nick
+                if "niezident" in new_nick.lower():
+                    log.warning("nick looks unidentified; requesting reconnect")
+                    self.reconnect_requested = True
         elif cmd == "433":
             self.nick = self.nick + "_"
             self._raw(f"NICK {self.nick}")
@@ -173,6 +199,18 @@ class IRCClient:
             self.sock.close()
         except Exception:
             pass
+
+
+def _strip_tags(line):
+    """Drop IRCv3 message tags ("@key=value;...") from a raw line.
+
+    Tagged and untagged (plain IRC / non-IRCv3) lines both parse the same
+    way once tags are removed.
+    """
+    if line.startswith("@"):
+        _, _, rest = line.partition(" ")
+        return rest
+    return line
 
 
 def _chunk(text, maxlen):
