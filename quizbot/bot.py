@@ -339,5 +339,5 @@ class Bot:
                 log.error("connection error: %s", e)
             self._cancel_cron()
             self._cancel_after()
-            log.info("reconnecting in 30s")
-            time.sleep(30)
+            log.info("reconnecting in 140s")
+            time.sleep(140)

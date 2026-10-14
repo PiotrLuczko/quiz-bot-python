@@ -37,10 +37,17 @@ def make_client(nick="QuizBot"):
 
 
 class NickChangeTest(unittest.TestCase):
-    def test_own_nick_change_is_tracked(self):
+    def test_own_nick_change_to_other_nick_requests_reconnect(self):
         client = make_client()
         client._handle_line(":QuizBot!u@h NICK :QuizBot_")
         self.assertEqual(client.nick, "QuizBot_")
+        self.assertTrue(client.reconnect_requested)
+
+    def test_own_nick_change_back_to_config_nick_is_ok(self):
+        client = make_client()
+        client.nick = "QuizBot_"
+        client._handle_line(":QuizBot_!u@h NICK :QuizBot")
+        self.assertEqual(client.nick, "QuizBot")
         self.assertFalse(client.reconnect_requested)
 
     def test_own_nick_with_niezident_requests_reconnect(self):
@@ -68,6 +75,35 @@ class NickChangeTest(unittest.TestCase):
             client.connect()
         self.assertFalse(client.reconnect_requested)
 
+    def test_connect_restores_config_nick(self):
+        client = make_client()
+        client.nick = "QuizBot_"
+        with mock.patch("quizbot.irc_client.socket.create_connection",
+                        return_value=FakeSocket()):
+            client.connect()
+        self.assertEqual(client.nick, "QuizBot")
+        self.assertIn(b"NICK QuizBot\r\n", client.sock.data)
+
+
+class WelcomeNickTest(unittest.TestCase):
+    def test_welcome_with_fallback_nick_requests_reconnect(self):
+        client = make_client()
+        ready = []
+        client.on_ready = lambda: ready.append(True)
+        client._handle_line(":srv 433 * QuizBot :Nickname is already in use")
+        client._handle_line(":srv 001 QuizBot_ :Welcome")
+        self.assertEqual(client.nick, "QuizBot_")
+        self.assertTrue(client.reconnect_requested)
+        self.assertEqual(ready, [])
+
+    def test_welcome_with_config_nick_is_ok(self):
+        client = make_client()
+        ready = []
+        client.on_ready = lambda: ready.append(True)
+        client._handle_line(":srv 001 QuizBot :Welcome")
+        self.assertFalse(client.reconnect_requested)
+        self.assertEqual(ready, [True])
+
 
 class NickChangeFormatTest(unittest.TestCase):
     """NICK handling must be identical for plain IRC and IRCv3 (tagged) lines."""
@@ -79,10 +115,10 @@ class NickChangeFormatTest(unittest.TestCase):
 
     # ---- plain IRC (no message tags) ----
 
-    def test_normal_irc_nick_change_is_tracked(self):
+    def test_normal_irc_nick_change_to_other_nick_reconnects(self):
         client = self._handle(":QuizBot!u@h NICK :QuizBot_")
         self.assertEqual(client.nick, "QuizBot_")
-        self.assertFalse(client.reconnect_requested)
+        self.assertTrue(client.reconnect_requested)
 
     def test_normal_irc_nick_change_to_niezident_reconnects(self):
         client = self._handle(":QuizBot!u@h NICK :Niezidentyfikowany")
@@ -91,12 +127,12 @@ class NickChangeFormatTest(unittest.TestCase):
 
     # ---- IRCv3 (leading message tags) ----
 
-    def test_ircv3_nick_change_is_tracked(self):
+    def test_ircv3_nick_change_to_other_nick_reconnects(self):
         client = self._handle(
             "@time=2024-01-01T00:00:00.000Z;account=NickServ "
             ":QuizBot!u@h NICK :QuizBot_")
         self.assertEqual(client.nick, "QuizBot_")
-        self.assertFalse(client.reconnect_requested)
+        self.assertTrue(client.reconnect_requested)
 
     def test_ircv3_nick_change_to_niezident_reconnects(self):
         client = self._handle(
@@ -173,7 +209,7 @@ class ReconnectLoopTest(unittest.TestCase):
         self.assertFalse(reader.is_alive(), "run_forever did not stop")
         self.assertTrue(client.reconnect_requested)
 
-    def test_run_forever_continues_on_normal_nick(self):
+    def test_run_forever_continues_on_other_users_nick_change(self):
         server = FakeIRCServer()
         server.start()
         self.addCleanup(server.stop)
@@ -187,7 +223,7 @@ class ReconnectLoopTest(unittest.TestCase):
         reader.start()
         self.assertTrue(server.welcomed.wait(3.0), "bot never registered")
 
-        server._send(":QuizBot!u@h NICK :QuizBot_")
+        server._send(":alice!u@h NICK :QuizBot_")
 
         time.sleep(0.5)
         self.assertTrue(reader.is_alive(), "run_forever should keep running")

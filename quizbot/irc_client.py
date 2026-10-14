@@ -16,6 +16,7 @@ class IRCClient:
                  use_ssl=True, server_password="", nickserv_password=""):
         self.server = server
         self.port = port
+        self.config_nick = nick  # nick from the config file; we must run as this
         self.nick = nick
         self.realname = realname
         self.username = username or nick
@@ -35,6 +36,7 @@ class IRCClient:
 
     def connect(self):
         self.reconnect_requested = False
+        self.nick = self.config_nick
         raw = socket.create_connection((self.server, self.port), timeout=30)
         raw.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         if hasattr(socket, "TCP_KEEPIDLE"):
@@ -144,6 +146,14 @@ class IRCClient:
         cmd = parts[0]
 
         if cmd == "001":
+            if len(parts) >= 2:
+                self.nick = parts[1]
+            if self.nick.lower() != self.config_nick.lower():
+                # e.g. 433 forced "Nick_" because the old session still holds it
+                log.warning("registered as %s instead of %s; requesting reconnect",
+                            self.nick, self.config_nick)
+                self.reconnect_requested = True
+                return
             if self.nickserv_password:
                 self.privmsg("NickServ", f"IDENTIFY {self.nickserv_password}")
             if self.on_ready:
@@ -182,8 +192,9 @@ class IRCClient:
             if old_nick.lower() == self.nick.lower():
                 log.warning("own nick changed: %s -> %s", self.nick, new_nick)
                 self.nick = new_nick
-                if "niezident" in new_nick.lower():
-                    log.warning("nick looks unidentified; requesting reconnect")
+                if new_nick.lower() != self.config_nick.lower():
+                    log.warning("nick differs from configured %s; requesting reconnect",
+                                self.config_nick)
                     self.reconnect_requested = True
         elif cmd == "433":
             self.nick = self.nick + "_"
