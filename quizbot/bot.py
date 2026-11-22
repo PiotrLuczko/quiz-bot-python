@@ -13,7 +13,7 @@ CRON_INTERVAL = 20.0           # seconds between hints
 NEXT_QUESTION_DELAY = 10.0     # seconds between correct/no_answer and next question
 MAX_QUESTIONS = 10             # auto-stop after this many questions
 MAX_SUGGESTIONS = 4            # hints before giving up
-MAX_CORRECT_PER_SAVE = 50      # batching threshold for save_user_score
+POINTS_PER_CORRECT_ANSWER = 1
 AWAY_MESSAGE = "Ten bot został stworzony przez Merovingian"  # shown in /whois and to anyone messaging the bot
 
 
@@ -32,9 +32,6 @@ class Bot:
         self.suggestion_number = 0
         self.questions = []
         self.answer = ""
-        self.last_person = ""
-        self.last_score = 0
-        self.last_person_count = 0
         self.question_number = 0
 
         # Timers
@@ -154,66 +151,26 @@ class Bot:
             self.suggestion_number = 0
             self.answer = ""
 
-            save_prev = False
-            prev_nick = ""
-            prev_new_score = 0
-
-            if self.last_person == "":
-                self.last_person = nick
-                log.info("New player: %s", nick)
-            if self.last_person != nick:
-                if self.last_person_count > 1:
-                    save_prev = True
-                    prev_nick = self.last_person
-                    prev_new_score = (self.last_person_count - 1) % MAX_CORRECT_PER_SAVE
-                self.last_person = nick
-                self.last_person_count = 0
-                log.info("Player changed to: %s", nick)
-            self.last_person_count += 1
-            self.last_score += 1
-
-            save_score = False
-            new_score = 0
-            if self.last_person_count == 1:
-                save_score = True
-                new_score = 1
-            elif self.last_person_count > 1 and ((self.last_person_count - 1) % MAX_CORRECT_PER_SAVE == 0):
-                save_score = True
-                new_score = MAX_CORRECT_PER_SAVE
-
-        if save_prev and prev_new_score > 0:
-            try:
-                self.save_user_score(prev_nick, prev_new_score)
-            except Exception as e:
-                log.error("save user score failed: %s", e)
-                self._say(chan,
-                    f"{colors.BOLD}{colors.RED}Nie udało się zapisać punktów użytkownika {prev_nick}")
-                self.quiz_stop(chan)
-                return
-
         self._say(chan,
             f"{colors.BOLD}{colors.GREEN}Brawo {colors.RED}{nick}{colors.GREEN}! "
             f"Prawidłowa odpowiedź to {colors.ORANGE}{last_answer}{colors.GREEN}.")
 
         self._cancel_after()
 
-        if save_score:
-            try:
-                resp = self.save_user_score(nick, new_score)
-            except Exception as e:
-                log.error("save user score failed: %s", e)
-                self._say(chan,
-                    f"{colors.BOLD}{colors.RED}Nie udało się zapisać punktów użytkownika {nick}")
-                self.quiz_stop(chan)
-                return
-            with self.lock:
-                self.last_score = resp["score"]
+        # Every point is persisted immediately: any in-memory batching is lost
+        # on quiz stop or restart, which players saw as points being taken away.
+        try:
+            resp = self.save_user_score(nick, POINTS_PER_CORRECT_ANSWER)
+        except Exception as e:
+            log.error("save user score failed: %s", e)
+            self._say(chan,
+                f"{colors.BOLD}{colors.RED}Nie udało się zapisać punktów użytkownika {nick}")
+            self.quiz_stop(chan)
+            return
 
-        with self.lock:
-            score = self.last_score
         self._say(chan,
             f"{colors.BOLD}{colors.RED}{nick}{colors.GREEN} ma teraz "
-            f"{colors.RED}{score}{colors.GREEN} punktów.")
+            f"{colors.RED}{resp['score']}{colors.GREEN} punktów.")
 
         self._schedule_after(NEXT_QUESTION_DELAY, lambda: self.new_question(chan))
 
@@ -270,9 +227,6 @@ class Bot:
         self.suggestion_number = 0
         self.question_number = 1
         self.answer = ""
-        self.last_person = ""
-        self.last_score = 0
-        self.last_person_count = 0
         self._say(chan,
             f"{colors.BOLD}{colors.BROWN}Automatycznie zatrzymano quiz{colors.BLACK}. "
             f"{colors.GREEN}Aby rozpocząć napisz {colors.RED}start")

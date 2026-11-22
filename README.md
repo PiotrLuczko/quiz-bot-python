@@ -87,4 +87,4 @@ At the top of `quizbot/bot.py`:
 | `NEXT_QUESTION_DELAY` | 10 | Seconds between rounds |
 | `MAX_QUESTIONS` | 10 | Auto-stop after this many questions |
 | `MAX_SUGGESTIONS` | 4 | Hints before no-answer |
-| `MAX_CORRECT_PER_SAVE` | 50 | Batch threshold for rank save |
+| `POINTS_PER_CORRECT_ANSWER` | 1 | Points saved for each correct answer |

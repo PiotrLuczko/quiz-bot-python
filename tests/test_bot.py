@@ -66,15 +66,11 @@ class QuizStopTest(unittest.TestCase):
         bot.restarting = True
         bot.suggestion_number = 3
         bot.answer = "abc"
-        bot.last_person = "p1"
-        bot.last_score = 10
         bot.quiz_stop("#test")
         self.assertFalse(bot.running_quiz)
         self.assertFalse(bot.restarting)
         self.assertEqual(bot.suggestion_number, 0)
         self.assertEqual(bot.answer, "")
-        self.assertEqual(bot.last_person, "")
-        self.assertEqual(bot.last_score, 0)
 
     def test_sends_message(self):
         bot, irc = make_bot()
@@ -192,6 +188,26 @@ class CorrectAnswerScoringTest(unittest.TestCase):
         bot.answer = "hello"
         bot.correct_answer("#test", "alice")
         self.assertEqual(bot._saved, [("alice", 1)])
+
+    def test_saves_every_streak_answer_before_quiz_stop(self):
+        bot, irc = make_bot()
+        for _ in range(3):
+            answer_correctly(bot, "alice")
+        bot.quiz_stop("#test")
+        self.assertEqual(bot._saved, [("alice", 1)] * 3)
+
+    def test_announces_score_returned_by_storage(self):
+        bot, irc = make_bot(save_results=[])
+        bot.save_user_score = lambda nick, score: {"user": nick, "score": 25096}
+        answer_correctly(bot, "alice")
+        self.assertIn("25096", irc.sent[-1][1])
+
+
+def answer_correctly(bot, nick):
+    bot.running_quiz = True
+    bot.restarting = False
+    bot.answer = "hello"
+    bot.correct_answer("#test", nick)
 
 
 if __name__ == "__main__":
