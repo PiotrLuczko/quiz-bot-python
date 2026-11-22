@@ -57,6 +57,18 @@ Polish diacritics are normalized, so `lodz` matches `łódź`.
 python3 -m quizbot
 ```
 
+## On/off switch (`onoff.conf`)
+
+```
+enabled = on    # on: the bot runs | off: the bot stays off IRC
+```
+
+Enables or disables the bot on a server without touching systemd: the process keeps running and reads the file every 30 s.
+- `off` at startup: the bot does not connect and waits until the file says `on`.
+- switched to `off` while running: the bot leaves IRC (QUIT) and waits; the process (PID) stays the same, so systemd sees no change.
+- switched to `on`: the bot connects within ~30 s.
+- no file means `on`.
+
 ## Tests
 
 ```bash

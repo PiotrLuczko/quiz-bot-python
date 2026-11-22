@@ -1,0 +1,14 @@
+[Unit]
+Description=IRC quiz bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=quizbot
+WorkingDirectory=/home/quizbot/quiz-bot-python
+ExecStart=/home/quizbot/quiz-bot-python/run.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

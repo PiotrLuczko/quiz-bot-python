@@ -14,6 +14,7 @@ NEXT_QUESTION_DELAY = 10.0     # seconds between correct/no_answer and next ques
 MAX_QUESTIONS = 10             # auto-stop after this many questions
 MAX_SUGGESTIONS = 4            # hints before giving up
 MAX_CORRECT_PER_SAVE = 50      # batching threshold for save_user_score
+AWAY_MESSAGE = "Ten bot został stworzony przez Merovingian"  # shown in /whois and to anyone messaging the bot
 
 
 class Bot:
@@ -59,7 +60,7 @@ class Bot:
 
     def on_ready(self):
         self.irc.send_raw(f"MODE {self.irc.nick} +B")
-        self.irc.send_raw("AWAY :QuizowaGraBot")
+        self.irc.send_raw(f"AWAY :{AWAY_MESSAGE}")
         for chan in self.channels:
             self.irc.join(chan)
             log.info("Joined %s", chan)
