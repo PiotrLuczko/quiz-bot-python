@@ -9,6 +9,7 @@ log = logging.getLogger("quizbot.irc")
 RECV_TIMEOUT = 60        # seconds; recv wakes up this often to check liveness
 IDLE_PING_AFTER = 120    # no traffic for this long -> send keepalive PING
 DEAD_AFTER = 240         # no traffic for this long -> declare connection dead
+DEFAULT_TOPIC_LENGTH = 307  # when the server's 005 reply has no TOPICLEN
 
 
 class IRCClient:
@@ -27,6 +28,8 @@ class IRCClient:
         self.sock = None
         self.send_lock = threading.Lock()
         self.channels = set()
+        self.topic_length = DEFAULT_TOPIC_LENGTH
+        self._topics = {}  # channel name (lowercase) -> current topic
         self.on_message = None
         self.on_ready = None
         self.on_join = None  # (nick, chan)
@@ -37,6 +40,8 @@ class IRCClient:
     def connect(self):
         self.reconnect_requested = False
         self.nick = self.config_nick
+        # The server sends every channel's topic again when we rejoin.
+        self._topics = {}
         raw = socket.create_connection((self.server, self.port), timeout=30)
         raw.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         if hasattr(socket, "TCP_KEEPIDLE"):
@@ -76,6 +81,12 @@ class IRCClient:
     def join(self, channel):
         self._raw(f"JOIN {channel}")
         self.channels.add(channel)
+
+    def set_topic(self, channel, text):
+        self._raw(f"TOPIC {channel} :{text}")
+
+    def current_topic(self, channel):
+        return self._topics.get(channel.lower(), "")
 
     def run_forever(self):
         self.running = True
@@ -165,9 +176,7 @@ class IRCClient:
             if len(parts) < 3:
                 return
             target = parts[1]
-            msg = parts[2]
-            if msg.startswith(":"):
-                msg = msg[1:]
+            msg = _trailing(parts[2])
             nick = prefix.split("!", 1)[0]
             if self.on_message:
                 try:
@@ -199,6 +208,32 @@ class IRCClient:
         elif cmd == "433":
             self.nick = self.nick + "_"
             self._raw(f"NICK {self.nick}")
+        elif cmd == "005" and len(parts) >= 3:
+            self._handle_isupport(parts[2])
+        elif cmd == "332" and len(parts) >= 3:
+            self._handle_topic_reply(parts[2])
+        elif cmd == "TOPIC" and len(parts) >= 3:
+            self._remember_topic(parts[1], _trailing(parts[2]))
+        elif cmd == "482" and len(parts) >= 3:
+            self._handle_missing_op(parts[2])
+
+    def _handle_isupport(self, params):
+        tokens = params.partition(" :")[0].split(" ")
+        for token in tokens:
+            name, _, value = token.partition("=")
+            if name == "TOPICLEN" and value.isdigit():
+                self.topic_length = int(value)
+
+    def _handle_topic_reply(self, params):
+        channel, _, topic = params.partition(" ")
+        self._remember_topic(channel, _trailing(topic))
+
+    def _remember_topic(self, channel, topic):
+        self._topics[channel.lower()] = topic
+
+    def _handle_missing_op(self, params):
+        channel = params.partition(" ")[0]
+        log.warning("cannot change %s: the bot is not a channel operator there", channel)
 
     def close(self):
         self.running = False
@@ -222,6 +257,11 @@ def _strip_tags(line):
         _, _, rest = line.partition(" ")
         return rest
     return line
+
+
+def _trailing(param):
+    """The text of a trailing IRC parameter, without its leading colon."""
+    return param[1:] if param.startswith(":") else param
 
 
 def _chunk(text, maxlen):

@@ -162,6 +162,52 @@ class TagStrippingTest(unittest.TestCase):
         self.assertEqual(got, [("alice", "#chan", "hello")])
 
 
+class TopicTest(unittest.TestCase):
+    def test_topic_length_defaults_to_307(self):
+        self.assertEqual(make_client().topic_length, 307)
+
+    def test_isupport_sets_topic_length(self):
+        client = make_client()
+        client._handle_line(":srv 005 QuizBot NICKLEN=30 TOPICLEN=360 :are supported by this server")
+        self.assertEqual(client.topic_length, 360)
+
+    def test_isupport_without_topiclen_keeps_length(self):
+        client = make_client()
+        client._handle_line(":srv 005 QuizBot NICKLEN=30 :are supported by this server")
+        self.assertEqual(client.topic_length, 307)
+
+    def test_topic_reply_on_join_is_remembered(self):
+        client = make_client()
+        client._handle_line(":srv 332 QuizBot #Quiz :Hello there")
+        self.assertEqual(client.current_topic("#quiz"), "Hello there")
+
+    def test_topic_change_is_remembered(self):
+        client = make_client()
+        client._handle_line(":alice!u@h TOPIC #quiz :New topic")
+        self.assertEqual(client.current_topic("#quiz"), "New topic")
+
+    def test_unknown_topic_is_empty(self):
+        self.assertEqual(make_client().current_topic("#quiz"), "")
+
+    def test_set_topic_sends_topic_command(self):
+        client = make_client()
+        client.set_topic("#quiz", "Top: a")
+        self.assertIn(b"TOPIC #quiz :Top: a\r\n", client.sock.data)
+
+    def test_missing_op_is_logged(self):
+        client = make_client()
+        with self.assertLogs("quizbot.irc", "WARNING"):
+            client._handle_line(":srv 482 QuizBot #quiz :You're not channel operator")
+
+    def test_connect_forgets_topics(self):
+        client = make_client()
+        client._handle_line(":srv 332 QuizBot #quiz :Hello there")
+        with mock.patch("quizbot.irc_client.socket.create_connection",
+                        return_value=FakeSocket()):
+            client.connect()
+        self.assertEqual(client.current_topic("#quiz"), "")
+
+
 class ReconnectLoopTest(unittest.TestCase):
     def test_run_forever_stops_on_niezident_nick(self):
         server = FakeIRCServer()
