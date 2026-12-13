@@ -1,6 +1,5 @@
 """End-to-end tests: real Bot driving a real IRCClient against a fake IRC server."""
 import os
-import re
 import sys
 import threading
 import unittest
@@ -12,11 +11,7 @@ sys.path.insert(0, HERE)
 from quizbot.bot import Bot
 import quizbot.bot as bot_mod
 from fake_irc_server import FakeIRCServer
-
-
-def strip_codes(s):
-    s = re.sub(r"\x03\d{2}", "", s)
-    return re.sub(r"[\x02\x0f\x1d\x1f]", "", s)
+from irc_formatting import strip_codes
 
 
 def make_questions(qs=None):

@@ -37,7 +37,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Run unit tests
-        run: python -m unittest tests.test_onoff tests.test_colors tests.test_helpers tests.test_config tests.test_db tests.test_bot tests.test_irc_client -v
+        run: python -m unittest tests.test_onoff tests.test_colors tests.test_helpers tests.test_config tests.test_db tests.test_ranking tests.test_bot tests.test_irc_client -v
 
       - name: Run e2e tests
         run: python -m unittest tests.test_e2e -v
