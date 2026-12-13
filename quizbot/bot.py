@@ -5,6 +5,8 @@ import time
 from . import colors, db, helpers
 from .config import load_bot_conf, load_channels
 from .irc_client import IRCClient
+from .ranking_command import RankingCommand
+from .topic_updater import TopicUpdater
 
 log = logging.getLogger("quizbot")
 
@@ -15,15 +17,21 @@ MAX_QUESTIONS = 10             # auto-stop after this many questions
 MAX_SUGGESTIONS = 4            # hints before giving up
 POINTS_PER_CORRECT_ANSWER = 1
 AWAY_MESSAGE = "Ten bot został stworzony przez Merovingian"  # shown in /whois and to anyone messaging the bot
+TOPIC_FIRST_REFRESH_DELAY = 10.0  # seconds after joining: ChanServ gives op, the server sends the topic
+TOPIC_REFRESH_INTERVAL = 15 * 60  # seconds between topic refreshes; each change is shown to everyone
+RANKING_COMMAND = "!ranking"
+RANKING_PLACES = 10               # places shown by !ranking
+RANKING_COOLDOWN = 60.0           # seconds before !ranking answers again in the same channel
 
 
 class Bot:
     def __init__(self, channels=None, bot_conf=None,
-                 get_questions=None, save_user_score=None):
+                 get_questions=None, save_user_score=None, get_top_players=None):
         self.channels = channels if channels is not None else load_channels()
         self.bot_conf = bot_conf if bot_conf is not None else load_bot_conf()
         self.get_questions = get_questions or db.get_questions
         self.save_user_score = save_user_score or db.save_user_score
+        get_top_players = get_top_players or db.get_top_players
 
         # Quiz state
         self.lock = threading.RLock()
@@ -53,6 +61,13 @@ class Bot:
         self.irc.on_join = self.on_join
         self.irc.on_disconnect = self.on_disconnect
 
+        self.topic_updater = TopicUpdater(
+            self.irc, get_top_players,
+            first_delay=TOPIC_FIRST_REFRESH_DELAY, interval=TOPIC_REFRESH_INTERVAL)
+        self.ranking_command = RankingCommand(
+            say=self._say, get_top_players=get_top_players,
+            places=RANKING_PLACES, cooldown=RANKING_COOLDOWN)
+
     # ---------- event handlers ----------
 
     def on_ready(self):
@@ -65,10 +80,12 @@ class Bot:
     def on_join(self, nick, chan):
         if nick.lower() == self.irc.nick.lower():
             self._start_cron(chan)
+            self.topic_updater.start(chan)
 
     def on_disconnect(self):
         self._cancel_cron()
         self._cancel_after()
+        self.topic_updater.stop()
 
     def on_message(self, nick, target, text):
         if not target.startswith(("#", "&")):
@@ -88,6 +105,8 @@ class Bot:
             self.new_question(chan)
         elif is_correct:
             self.correct_answer(chan, nick)
+        elif message == RANKING_COMMAND:
+            self.ranking_command.respond(chan)
 
     # ---------- quiz flow ----------
 

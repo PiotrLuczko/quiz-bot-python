@@ -12,6 +12,8 @@ from quizbot.bot import Bot
 import quizbot.bot as bot_mod
 from fake_irc_server import FakeIRCServer
 from irc_formatting import strip_codes
+from quizbot.ranking import TOPIC_PREFIX
+from ranking_fixtures import PLAYERS, top_players_from
 
 
 def make_questions(qs=None):
@@ -35,10 +37,12 @@ def make_save_recorder():
 
 class E2EBase(unittest.TestCase):
     def setUp(self):
-        self._old = (bot_mod.CRON_INTERVAL, bot_mod.NEXT_QUESTION_DELAY)
+        self._old = (bot_mod.CRON_INTERVAL, bot_mod.NEXT_QUESTION_DELAY,
+                     bot_mod.TOPIC_FIRST_REFRESH_DELAY)
 
     def tearDown(self):
-        bot_mod.CRON_INTERVAL, bot_mod.NEXT_QUESTION_DELAY = self._old
+        (bot_mod.CRON_INTERVAL, bot_mod.NEXT_QUESTION_DELAY,
+         bot_mod.TOPIC_FIRST_REFRESH_DELAY) = self._old
         try:
             self.bot.irc.close()
         except Exception:
@@ -67,6 +71,7 @@ class E2EBase(unittest.TestCase):
             },
             get_questions=make_questions(questions),
             save_user_score=save_fn,
+            get_top_players=top_players_from(PLAYERS),
         )
         self.bot.irc.connect()
         self.reader = threading.Thread(target=self.bot.irc.run_forever, daemon=True)
@@ -150,6 +155,24 @@ class CronHintE2E(E2EBase):
         res = self.server.wait_for_privmsg(
             lambda t, m: "Koniec czasu" in strip_codes(m), timeout=6.0
         )
+        self.assertIsNotNone(res)
+
+
+class RankingE2E(E2EBase):
+    def test_topic_is_set_after_join(self):
+        bot_mod.TOPIC_FIRST_REFRESH_DELAY = 0.05
+        self._boot()
+        topic = self.server.wait_for_topic("#quiz")
+        self.assertIsNotNone(topic, "bot never set the topic")
+        self.assertTrue(topic.startswith(TOPIC_PREFIX))
+        self.assertIn("1. Basia (445275)", topic)
+
+    def test_ranking_command_replies(self):
+        self._boot()
+        self.server.send_privmsg("alice", "#quiz", "!ranking")
+        res = self.server.wait_for_privmsg(
+            lambda t, m: t == "#quiz" and strip_codes(m).startswith("Ranking: 1. Basia"),
+            timeout=5.0)
         self.assertIsNotNone(res)
 
 

@@ -49,6 +49,14 @@ Users type `start` in the channel to begin a round. The bot posts 10 questions. 
 
 Polish diacritics are normalized, so `lodz` matches `łódź`.
 
+### Ranking
+
+- `!ranking` in the channel shows the top 10 in one line. To avoid flooding, the bot answers at most once a minute per channel and silently ignores requests in between.
+- The channel topic shows the top of the ranking after a fixed prefix:
+  `https://quizowagra.com - Aby rozpocząć napisz start | Ranking: 1. Basia (445275), 2. …`
+  with as many places as fit in the server's topic length (`TOPICLEN`). The bot sets it 10 s after joining, then checks every 15 minutes and changes it only when the ranking shown would differ.
+- Setting the topic needs channel operator status on a `+t` channel; without it the bot logs a warning and carries on.
+
 ## Running
 
 ```bash
@@ -75,7 +83,7 @@ Enables or disables the bot on a server without touching systemd: the process ke
 python3 -m unittest discover -s tests -v
 ```
 
-Includes unit tests for helpers, colors, config, db, the quiz state machine (`test_bot.py`), and end-to-end tests (`test_e2e.py`) that boot a real `Bot` against an in-process IRC server (`fake_irc_server.py`).
+Includes unit tests for helpers, colors, config, db, ranking text, the topic updater, the `!ranking` command, the quiz state machine (`test_bot.py`), and end-to-end tests (`test_e2e.py`) that boot a real `Bot` against an in-process IRC server (`fake_irc_server.py`).
 
 ## Behavior tuning
 
@@ -88,3 +96,8 @@ At the top of `quizbot/bot.py`:
 | `MAX_QUESTIONS` | 10 | Auto-stop after this many questions |
 | `MAX_SUGGESTIONS` | 4 | Hints before no-answer |
 | `POINTS_PER_CORRECT_ANSWER` | 1 | Points saved for each correct answer |
+| `TOPIC_FIRST_REFRESH_DELAY` | 10 | Seconds after joining before the first topic refresh |
+| `TOPIC_REFRESH_INTERVAL` | 900 | Seconds between topic refreshes |
+| `RANKING_COMMAND` | `!ranking` | Channel command that shows the ranking |
+| `RANKING_PLACES` | 10 | Places shown by `!ranking` |
+| `RANKING_COOLDOWN` | 60 | Seconds before `!ranking` answers again in a channel |

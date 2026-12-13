@@ -19,6 +19,7 @@ class FakeIRCServer:
         self.running = False
         self.welcomed = threading.Event()
         self.joined = {}
+        self.topics = {}
         self._thread = None
         self.bot_nick = None
 
@@ -83,6 +84,12 @@ class FakeIRCServer:
             self.joined.setdefault(chan, threading.Event()).set()
         elif cmd == "PING":
             self._send("PONG " + " ".join(parts[1:]))
+        elif cmd == "TOPIC":
+            chan = parts[1]
+            topic = line.partition(" :")[2]
+            with self.lock:
+                self.topics[chan] = topic
+            self._send(f":{self.bot_nick}!u@h TOPIC {chan} :{topic}")
 
     # --- test helpers ---
 
@@ -100,6 +107,16 @@ class FakeIRCServer:
                         text = text[1:]
                     out.append((target, text))
             return out
+
+    def wait_for_topic(self, chan, timeout=5.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self.lock:
+                topic = self.topics.get(chan)
+            if topic is not None:
+                return topic
+            time.sleep(0.05)
+        return None
 
     def wait_for_privmsg(self, predicate, timeout=5.0):
         deadline = time.time() + timeout

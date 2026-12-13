@@ -2,9 +2,13 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 
 from quizbot.bot import Bot
+from irc_formatting import strip_codes
+from ranking_fixtures import PLAYERS, top_players_from
 
 
 BOT_CONF = {
@@ -44,6 +48,7 @@ def make_bot(questions=None, save_results=None):
     bot = Bot(
         channels=["#test"], bot_conf=BOT_CONF,
         get_questions=get_questions, save_user_score=save_score,
+        get_top_players=top_players_from(PLAYERS),
     )
     bot._saved = saved
     # Neutralize timers
@@ -154,6 +159,24 @@ class OnMessageTest(unittest.TestCase):
         bot, irc = make_bot()
         bot.on_message("nick", "TestBot", "start")
         self.assertFalse(bot.running_quiz)
+
+    def test_ranking_command_replies_with_ranking(self):
+        bot, irc = make_bot()
+        bot.on_message("nick", "#test", "!ranking")
+        self.assertEqual(len(irc.sent), 1)
+        self.assertTrue(strip_codes(irc.sent[0][1]).startswith("Ranking: 1. Basia"))
+
+    def test_ranking_command_ignores_case_and_spaces(self):
+        bot, irc = make_bot()
+        bot.on_message("nick", "#test", "!RANKING ")
+        self.assertEqual(len(irc.sent), 1)
+
+    def test_ranking_command_does_not_touch_quiz(self):
+        bot, irc = make_bot()
+        bot.on_message("nick", "#test", "start")
+        bot.on_message("alice", "#test", "!ranking")
+        self.assertTrue(bot.running_quiz)
+        self.assertEqual(bot.answer, "hello")
 
 
 class CronTest(unittest.TestCase):
