@@ -6,9 +6,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from quizbot.db import RankedPlayer
 
 PLAYERS = [
-    RankedPlayer("Basia", 445275),
-    RankedPlayer("pomarancza7", 160000),
-    RankedPlayer("lolek", 105318),
+    RankedPlayer(1, "Basia", 445275),
+    RankedPlayer(2, "pomarancza7", 160000),
+    RankedPlayer(3, "lolek", 105318),
 ]
 
 

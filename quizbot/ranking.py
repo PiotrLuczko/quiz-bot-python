@@ -11,8 +11,8 @@ def build_topic(players, max_length):
     bytes: servers count TOPICLEN in bytes, and Polish nicks are multibyte."""
     topic = TOPIC_PREFIX
     separator = TOPIC_RANKING_SEPARATOR
-    for position, player in enumerate(players, start=1):
-        longer_topic = topic + separator + format_place(position, player)
+    for player in players:
+        longer_topic = topic + separator + format_place(player)
         if _byte_length(longer_topic) > max_length:
             break
         topic = longer_topic
@@ -30,8 +30,8 @@ def format_ranking_message(players):
     return f"{colors.BOLD}{colors.BLUE_NAVY}Ranking: {places}"
 
 
-def format_place(position, player):
-    return f"{position}. {player.name} ({player.score})"
+def format_place(player):
+    return f"{player.position}. {player.name} ({player.score})"
 
 
 def _byte_length(text):

@@ -32,7 +32,7 @@ class BuildTopicTest(unittest.TestCase):
         self.assertEqual(topic, two_places)
 
     def test_topic_length_counts_utf8_bytes(self):
-        players = [RankedPlayer("żółw", 1)]
+        players = [RankedPlayer(1, "żółw", 1)]
         full_topic = TOPIC_PREFIX + " | Ranking: 1. żółw (1)"
         topic = build_topic(players, byte_length(full_topic) - 1)
         self.assertEqual(topic, TOPIC_PREFIX)

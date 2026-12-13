@@ -10,7 +10,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_QUESTIONS = os.path.join(ROOT, "quiz_questions.sqlite")
 DB_RANKING = os.path.join(ROOT, "quiz_ranking.sqlite")
 
-RankedPlayer = namedtuple("RankedPlayer", "name score")
+RankedPlayer = namedtuple("RankedPlayer", "position name score")
+
+# Every ranking query numbers places the same way, so a player's own place
+# always agrees with the top list.
+_RANKED_PLAYERS = """
+    WITH ranked AS (
+        SELECT ROW_NUMBER() OVER (ORDER BY score DESC, name ASC) AS position, name, score
+        FROM quiz_ranking WHERE deleted_at IS NULL
+    )
+"""
 
 
 def get_questions(path=None):
@@ -56,14 +65,26 @@ def save_user_score(nick, score, path=None):
 
 
 def get_top_players(limit, path=None):
-    path = path or DB_RANKING
-    conn = sqlite3.connect(path)
+    return _query_ranking(
+        _RANKED_PLAYERS + "SELECT position, name, score FROM ranked ORDER BY position LIMIT :limit",
+        {"limit": limit}, path)
+
+
+def get_place_with_player_above(nick, path=None):
+    """[player above nick, nick]; just [nick] for the leader; [] when nick
+    has no points."""
+    return _query_ranking(
+        _RANKED_PLAYERS + """
+        SELECT position, name, score FROM ranked
+        WHERE position BETWEEN (SELECT position FROM ranked WHERE name = :nick) - 1
+                           AND (SELECT position FROM ranked WHERE name = :nick)
+        ORDER BY position""",
+        {"nick": nick}, path)
+
+
+def _query_ranking(sql, params, path):
+    conn = sqlite3.connect(path or DB_RANKING)
     try:
-        cur = conn.execute(
-            "SELECT name, score FROM quiz_ranking WHERE deleted_at IS NULL "
-            "ORDER BY score DESC, name ASC LIMIT ?",
-            (limit,),
-        )
-        return [RankedPlayer(name, score) for name, score in cur.fetchall()]
+        return [RankedPlayer(*row) for row in conn.execute(sql, params).fetchall()]
     finally:
         conn.close()

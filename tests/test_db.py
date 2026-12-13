@@ -70,13 +70,13 @@ class DBTest(unittest.TestCase):
         self.insert_player("bob", 9)
         self.insert_player("carol", 7)
         top = db.get_top_players(2, self.r_path)
-        self.assertEqual(top, [db.RankedPlayer("bob", 9), db.RankedPlayer("carol", 7)])
+        self.assertEqual(top, [db.RankedPlayer(1, "bob", 9), db.RankedPlayer(2, "carol", 7)])
 
     def test_get_top_players_skips_deleted(self):
         self.insert_player("bob", 9, deleted_at="2026-01-01T00:00:00Z")
         self.insert_player("alice", 5)
         top = db.get_top_players(10, self.r_path)
-        self.assertEqual(top, [db.RankedPlayer("alice", 5)])
+        self.assertEqual(top, [db.RankedPlayer(1, "alice", 5)])
 
     def test_get_top_players_breaks_ties_by_name(self):
         self.insert_player("zoe", 3)
@@ -86,6 +86,35 @@ class DBTest(unittest.TestCase):
 
     def test_get_top_players_empty_ranking(self):
         self.assertEqual(db.get_top_players(10, self.r_path), [])
+
+    def test_place_with_player_above_in_the_middle(self):
+        self.insert_player("alice", 9)
+        self.insert_player("bob", 7)
+        self.insert_player("carol", 5)
+        places = db.get_place_with_player_above("carol", self.r_path)
+        self.assertEqual(places, [db.RankedPlayer(2, "bob", 7), db.RankedPlayer(3, "carol", 5)])
+
+    def test_place_of_the_leader_has_nobody_above(self):
+        self.insert_player("alice", 9)
+        self.insert_player("bob", 7)
+        places = db.get_place_with_player_above("alice", self.r_path)
+        self.assertEqual(places, [db.RankedPlayer(1, "alice", 9)])
+
+    def test_place_of_unknown_nick_is_empty(self):
+        self.insert_player("alice", 9)
+        self.assertEqual(db.get_place_with_player_above("nobody", self.r_path), [])
+
+    def test_place_follows_tie_order(self):
+        self.insert_player("zoe", 3)
+        self.insert_player("adam", 3)
+        places = db.get_place_with_player_above("zoe", self.r_path)
+        self.assertEqual(places, [db.RankedPlayer(1, "adam", 3), db.RankedPlayer(2, "zoe", 3)])
+
+    def test_place_skips_deleted_players(self):
+        self.insert_player("ghost", 99, deleted_at="2026-01-01T00:00:00Z")
+        self.insert_player("alice", 9)
+        places = db.get_place_with_player_above("alice", self.r_path)
+        self.assertEqual(places, [db.RankedPlayer(1, "alice", 9)])
 
     def insert_player(self, name, score, deleted_at=None):
         c = sqlite3.connect(self.r_path)
