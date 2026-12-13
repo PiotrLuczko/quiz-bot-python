@@ -67,6 +67,12 @@ class RankingCommandTest(unittest.TestCase):
         command.respond("#b")
         self.assertEqual([chan for chan, _ in self.said], ["#a", "#b"])
 
+    def test_cooldown_ignores_channel_name_case(self):
+        command = self.make_command()
+        command.respond("#quiz")
+        command.respond("#QUIZ")
+        self.assertEqual(len(self.said), 1)
+
     def test_failed_ranking_read_is_reported(self):
         def broken_ranking(limit):
             raise sqlite3.OperationalError("database is locked")
