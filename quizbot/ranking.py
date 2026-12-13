@@ -4,6 +4,7 @@ from . import colors
 TOPIC_PREFIX = "https://quizowagra.com - Aby rozpocząć napisz start"
 TOPIC_RANKING_SEPARATOR = " | Ranking: "
 PLACE_SEPARATOR = ", "
+GAP_SEPARATOR = " … "  # between places that do not follow each other
 
 
 def build_topic(players, max_length):
@@ -20,18 +21,30 @@ def build_topic(players, max_length):
     return topic
 
 
-def format_ranking_message(players):
-    if not players:
+def format_ranking_message(top_players, requester_places=()):
+    """The top players, then those of requester_places (the requester and
+    the player above them) that the top does not already show."""
+    if not top_players:
         return f"{colors.BOLD}{colors.RED}Ranking jest pusty"
-    places = f"{colors.BLUE_NAVY}{PLACE_SEPARATOR}".join(
-        f"{colors.RED}{position}. {player.name} {colors.GREEN}({player.score})"
-        for position, player in enumerate(players, start=1)
-    )
-    return f"{colors.BOLD}{colors.BLUE_NAVY}Ranking: {places}"
+    last_top_position = top_players[-1].position
+    shown = list(top_players) + [
+        player for player in requester_places if player.position > last_top_position]
+    places = [_colored_place(shown[0])]
+    for previous, player in zip(shown, shown[1:]):
+        places.append(f"{colors.BLUE_NAVY}{_separator(previous, player)}{_colored_place(player)}")
+    return f"{colors.BOLD}{colors.BLUE_NAVY}Ranking: {''.join(places)}"
 
 
 def format_place(player):
     return f"{player.position}. {player.name} ({player.score})"
+
+
+def _colored_place(player):
+    return f"{colors.RED}{player.position}. {player.name} {colors.GREEN}({player.score})"
+
+
+def _separator(previous, player):
+    return PLACE_SEPARATOR if player.position == previous.position + 1 else GAP_SEPARATOR
 
 
 def _byte_length(text):

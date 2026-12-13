@@ -26,7 +26,8 @@ RANKING_COOLDOWN = 60.0           # seconds before !ranking answers again in the
 
 class Bot:
     def __init__(self, channels=None, bot_conf=None,
-                 get_questions=None, save_user_score=None, get_top_players=None):
+                 get_questions=None, save_user_score=None, get_top_players=None,
+                 get_place_with_player_above=None):
         self.channels = channels if channels is not None else load_channels()
         self.bot_conf = bot_conf if bot_conf is not None else load_bot_conf()
         self.get_questions = get_questions or db.get_questions
@@ -66,6 +67,8 @@ class Bot:
             first_delay=TOPIC_FIRST_REFRESH_DELAY, interval=TOPIC_REFRESH_INTERVAL)
         self.ranking_command = RankingCommand(
             say=self._say, get_top_players=get_top_players,
+            get_place_with_player_above=(
+                get_place_with_player_above or db.get_place_with_player_above),
             places=RANKING_PLACES, cooldown=RANKING_COOLDOWN)
 
     # ---------- event handlers ----------
@@ -106,7 +109,7 @@ class Bot:
         elif is_correct:
             self.correct_answer(chan, nick)
         elif message == RANKING_COMMAND:
-            self.ranking_command.respond(chan)
+            self.ranking_command.respond(chan, nick)
 
     # ---------- quiz flow ----------
 

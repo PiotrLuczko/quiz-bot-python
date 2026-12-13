@@ -54,6 +54,22 @@ class FormatRankingMessageTest(unittest.TestCase):
             strip_codes(format_ranking_message(PLAYERS)),
             "Ranking: 1. Basia (445275), 2. pomarancza7 (160000), 3. lolek (105318)")
 
+    def test_message_adds_requester_after_a_gap(self):
+        requester_places = [RankedPlayer(4, "Kuba", 66755), RankedPlayer(5, "Kasia", 4369)]
+        self.assertEqual(
+            strip_codes(format_ranking_message(PLAYERS[:2], requester_places)),
+            "Ranking: 1. Basia (445275), 2. pomarancza7 (160000) … 4. Kuba (66755), 5. Kasia (4369)")
+
+    def test_message_joins_requester_right_below_top(self):
+        self.assertEqual(
+            strip_codes(format_ranking_message(PLAYERS[:2], PLAYERS[1:3])),
+            "Ranking: 1. Basia (445275), 2. pomarancza7 (160000), 3. lolek (105318)")
+
+    def test_message_ignores_requester_inside_top(self):
+        self.assertEqual(
+            format_ranking_message(PLAYERS, PLAYERS[:2]),
+            format_ranking_message(PLAYERS))
+
     def test_message_for_empty_ranking(self):
         self.assertEqual(strip_codes(format_ranking_message([])), "Ranking jest pusty")
 

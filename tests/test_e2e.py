@@ -13,7 +13,7 @@ import quizbot.bot as bot_mod
 from fake_irc_server import FakeIRCServer
 from irc_formatting import strip_codes
 from quizbot.ranking import TOPIC_PREFIX
-from ranking_fixtures import PLAYERS, top_players_from
+from ranking_fixtures import PLAYERS, place_with_player_above_from, top_players_from
 
 
 def make_questions(qs=None):
@@ -72,6 +72,7 @@ class E2EBase(unittest.TestCase):
             get_questions=make_questions(questions),
             save_user_score=save_fn,
             get_top_players=top_players_from(PLAYERS),
+            get_place_with_player_above=place_with_player_above_from(PLAYERS),
         )
         self.bot.irc.connect()
         self.reader = threading.Thread(target=self.bot.irc.run_forever, daemon=True)

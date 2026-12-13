@@ -10,7 +10,7 @@ sys.path.insert(0, HERE)
 from quizbot.ranking import format_ranking_message
 from quizbot.ranking_command import RankingCommand
 from irc_formatting import strip_codes
-from ranking_fixtures import PLAYERS, top_players_from
+from ranking_fixtures import PLAYERS, place_with_player_above_from, top_players_from
 
 PLACES = 2
 COOLDOWN = 60
@@ -40,37 +40,43 @@ class RankingCommandTest(unittest.TestCase):
         return RankingCommand(
             say=lambda chan, text: self.said.append((chan, text)),
             get_top_players=recording_ranking,
+            get_place_with_player_above=place_with_player_above_from(PLAYERS),
             places=PLACES, cooldown=COOLDOWN, clock=self.clock)
 
     def test_responds_with_ranking(self):
-        self.make_command().respond("#quiz")
+        self.make_command().respond("#quiz", "Basia")
         self.assertEqual(self.said, [("#quiz", format_ranking_message(PLAYERS[:PLACES]))])
         self.assertEqual(self.requested_limits, [PLACES])
 
+    def test_reply_includes_requester_place(self):
+        self.make_command().respond("#quiz", "lolek")
+        self.assertEqual(
+            self.said, [("#quiz", format_ranking_message(PLAYERS[:PLACES], PLAYERS[1:3]))])
+
     def test_ignores_request_inside_cooldown(self):
         command = self.make_command()
-        command.respond("#quiz")
+        command.respond("#quiz", "alice")
         self.clock.now += COOLDOWN - 1
-        command.respond("#quiz")
+        command.respond("#quiz", "alice")
         self.assertEqual(len(self.said), 1)
 
     def test_responds_again_after_cooldown(self):
         command = self.make_command()
-        command.respond("#quiz")
+        command.respond("#quiz", "alice")
         self.clock.now += COOLDOWN
-        command.respond("#quiz")
+        command.respond("#quiz", "alice")
         self.assertEqual(len(self.said), 2)
 
     def test_cooldown_is_per_channel(self):
         command = self.make_command()
-        command.respond("#a")
-        command.respond("#b")
+        command.respond("#a", "alice")
+        command.respond("#b", "alice")
         self.assertEqual([chan for chan, _ in self.said], ["#a", "#b"])
 
     def test_cooldown_ignores_channel_name_case(self):
         command = self.make_command()
-        command.respond("#quiz")
-        command.respond("#QUIZ")
+        command.respond("#quiz", "alice")
+        command.respond("#QUIZ", "alice")
         self.assertEqual(len(self.said), 1)
 
     def test_failed_ranking_read_is_reported(self):
@@ -78,7 +84,7 @@ class RankingCommandTest(unittest.TestCase):
             raise sqlite3.OperationalError("database is locked")
 
         with self.assertLogs("quizbot.ranking", "ERROR"):
-            self.make_command(broken_ranking).respond("#quiz")
+            self.make_command(broken_ranking).respond("#quiz", "alice")
         self.assertEqual([strip_codes(text) for _, text in self.said],
                          ["Nie udało się pobrać rankingu"])
 

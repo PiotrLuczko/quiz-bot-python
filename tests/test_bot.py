@@ -8,7 +8,7 @@ sys.path.insert(0, HERE)
 
 from quizbot.bot import Bot
 from irc_formatting import strip_codes
-from ranking_fixtures import PLAYERS, top_players_from
+from ranking_fixtures import PLAYERS, place_with_player_above_from, ranking_of, top_players_from
 
 
 BOT_CONF = {
@@ -33,7 +33,7 @@ class FakeIRC:
         pass
 
 
-def make_bot(questions=None, save_results=None):
+def make_bot(questions=None, save_results=None, ranking=PLAYERS):
     q = list(questions or [{"id": 1, "question": "Q?", "answer": "hello"}])
 
     def get_questions():
@@ -48,7 +48,8 @@ def make_bot(questions=None, save_results=None):
     bot = Bot(
         channels=["#test"], bot_conf=BOT_CONF,
         get_questions=get_questions, save_user_score=save_score,
-        get_top_players=top_players_from(PLAYERS),
+        get_top_players=top_players_from(ranking),
+        get_place_with_player_above=place_with_player_above_from(ranking),
     )
     bot._saved = saved
     # Neutralize timers
@@ -165,6 +166,12 @@ class OnMessageTest(unittest.TestCase):
         bot.on_message("nick", "#test", "!ranking")
         self.assertEqual(len(irc.sent), 1)
         self.assertTrue(strip_codes(irc.sent[0][1]).startswith("Ranking: 1. Basia"))
+
+    def test_ranking_command_shows_requesters_place(self):
+        bot, irc = make_bot(ranking=ranking_of(14))
+        bot.on_message("player14", "#test", "!ranking")
+        self.assertTrue(strip_codes(irc.sent[0][1]).endswith(
+            "10. player10 (990) … 13. player13 (987), 14. player14 (986)"))
 
     def test_ranking_command_ignores_case_and_spaces(self):
         bot, irc = make_bot()

@@ -51,7 +51,9 @@ Polish diacritics are normalized, so `lodz` matches `łódź`.
 
 ### Ranking
 
-- `!ranking` in the channel shows the top 10 in one line. To avoid flooding, the bot answers at most once a minute per channel and silently ignores requests in between.
+- `!ranking` in the channel shows the top 10 in one line. When the player who asked is lower, the line goes on with the player directly above them and their own place:
+  `Ranking: 1. Basia (445275), … 10. kamila__ (10165) … 13. Blue_Skies (5131), 14. Kasia (4369)`
+  To avoid flooding, the bot answers at most once a minute per channel and silently ignores requests in between.
 - The channel topic shows the top of the ranking after a fixed prefix:
   `https://quizowagra.com - Aby rozpocząć napisz start | Ranking: 1. Basia (445275), 2. …`
   with as many places as fit in the server's topic length (`TOPICLEN`). The bot sets it 10 s after joining, then checks every 15 minutes and changes it only when the ranking shown would differ.
