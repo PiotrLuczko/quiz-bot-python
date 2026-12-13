@@ -2,12 +2,15 @@ import datetime as dt
 import logging
 import os
 import sqlite3
+from collections import namedtuple
 
 log = logging.getLogger("quizbot.db")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_QUESTIONS = os.path.join(ROOT, "quiz_questions.sqlite")
 DB_RANKING = os.path.join(ROOT, "quiz_ranking.sqlite")
+
+RankedPlayer = namedtuple("RankedPlayer", "name score")
 
 
 def get_questions(path=None):
@@ -48,5 +51,19 @@ def save_user_score(nick, score, path=None):
         )
         conn.commit()
         return {"user": nick, "score": row[0] + score}
+    finally:
+        conn.close()
+
+
+def get_top_players(limit, path=None):
+    path = path or DB_RANKING
+    conn = sqlite3.connect(path)
+    try:
+        cur = conn.execute(
+            "SELECT name, score FROM quiz_ranking WHERE deleted_at IS NULL "
+            "ORDER BY score DESC, name ASC LIMIT ?",
+            (limit,),
+        )
+        return [RankedPlayer(name, score) for name, score in cur.fetchall()]
     finally:
         conn.close()

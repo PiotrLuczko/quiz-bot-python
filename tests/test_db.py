@@ -65,6 +65,37 @@ class DBTest(unittest.TestCase):
         resp = db.save_user_score("bob", 7, self.r_path)
         self.assertEqual(resp["score"], 10)
 
+    def test_get_top_players_orders_by_score_descending(self):
+        self.insert_player("alice", 5)
+        self.insert_player("bob", 9)
+        self.insert_player("carol", 7)
+        top = db.get_top_players(2, self.r_path)
+        self.assertEqual(top, [db.RankedPlayer("bob", 9), db.RankedPlayer("carol", 7)])
+
+    def test_get_top_players_skips_deleted(self):
+        self.insert_player("bob", 9, deleted_at="2026-01-01T00:00:00Z")
+        self.insert_player("alice", 5)
+        top = db.get_top_players(10, self.r_path)
+        self.assertEqual(top, [db.RankedPlayer("alice", 5)])
+
+    def test_get_top_players_breaks_ties_by_name(self):
+        self.insert_player("zoe", 3)
+        self.insert_player("adam", 3)
+        top = db.get_top_players(10, self.r_path)
+        self.assertEqual([player.name for player in top], ["adam", "zoe"])
+
+    def test_get_top_players_empty_ranking(self):
+        self.assertEqual(db.get_top_players(10, self.r_path), [])
+
+    def insert_player(self, name, score, deleted_at=None):
+        c = sqlite3.connect(self.r_path)
+        c.execute(
+            "INSERT INTO quiz_ranking (name, score, deleted_at) VALUES (?, ?, ?)",
+            (name, score, deleted_at),
+        )
+        c.commit()
+        c.close()
+
 
 if __name__ == "__main__":
     unittest.main()
