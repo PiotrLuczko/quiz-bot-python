@@ -13,7 +13,7 @@ readonly SERVICE_NAME=irc-quiz
 readonly PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 # State the bot keeps on the server: seeded on the first deploy, then left alone.
 readonly SERVER_STATE_FILES=(quiz_ranking.sqlite quiz_questions.sqlite onoff.conf)
-readonly NOT_DEPLOYED=(.git/ .github/ __pycache__/ tests/ deploy/ logs/ '*.log')
+readonly NOT_DEPLOYED=(.git/ .github/ __pycache__/ tests/ deploy/ logs/ '*.log' '*.example.sqlite')
 
 main() {
     [[ $# -ge 1 ]] || { echo "Usage: $0 <server-ip> [public-key.pub]" >&2; exit 1; }

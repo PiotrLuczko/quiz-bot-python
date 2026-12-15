@@ -7,6 +7,15 @@ An IRC trivia bot in Polish: it picks questions from a SQLite DB, posts hints wi
 - Python 3.9+ (stdlib only — no external dependencies)
 - SQLite databases: `quiz_questions.sqlite`, `quiz_ranking.sqlite`
 
+The live databases are not in the repository: the questions were added by the players of the
+channel over the years, and the ranking holds their nicks. Start from the examples, 24 sample
+questions and an empty ranking:
+
+```bash
+cp quiz_questions.example.sqlite quiz_questions.sqlite
+cp quiz_ranking.example.sqlite quiz_ranking.sqlite
+```
+
 ### Schemas
 
 ```
