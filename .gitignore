@@ -2,7 +2,6 @@ __pycache__/
 *.pyc
 *.log
 logs/
-docs/superpowers/
 # The live databases: the questions and the nicks belong to the players.
 quiz_questions.sqlite
 quiz_ranking.sqlite
